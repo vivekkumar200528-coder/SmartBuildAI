@@ -8,66 +8,13 @@ from building import create_rooms
 # =========================================================
 
 def generate_occupancy(room, hour):
-
-    room_type = room["room_type"]
-
-    # Building closed
+    capacity = room.get("max_occupancy", 18)
     if hour < 7 or hour >= 19:
-        occupancy = 0
-
-    # Morning arrival
-    elif 7 <= hour < 9:
-
-        if room_type == "office":
-            occupancy = random.randint(2, 10)
-
-        elif room_type == "meeting":
-            occupancy = random.randint(0, 6)
-
-        else:
-            occupancy = random.randint(1, 8)
-
-    # Morning working period
-    elif 9 <= hour < 13:
-
-        if room_type == "office":
-            occupancy = random.randint(8, 18)
-
-        elif room_type == "meeting":
-            occupancy = random.randint(2, 12)
-
-        else:
-            occupancy = random.randint(4, 16)
-
-    # Lunch period
-    elif 13 <= hour < 14:
-
-        if room_type == "office":
-            occupancy = random.randint(2, 10)
-
-        elif room_type == "meeting":
-            occupancy = random.randint(0, 5)
-
-        else:
-            occupancy = random.randint(1, 8)
-
-    # Afternoon working period
-    elif 14 <= hour < 17:
-
-        if room_type == "office":
-            occupancy = random.randint(7, 18)
-
-        elif room_type == "meeting":
-            occupancy = random.randint(1, 10)
-
-        else:
-            occupancy = random.randint(4, 16)
-
-    # Evening
-    else:
-        occupancy = random.randint(0, 3)
-
-    return occupancy
+        return 0
+    low, high = ((.1,.45) if hour < 9 else (.45,.95) if hour < 13 else (.1,.4) if hour < 14 else (.4,.9) if hour < 17 else (0,.2))
+    if room["room_type"] == "conference" and random.random() < .55:
+        return 0
+    return random.randint(int(capacity*low), int(capacity*high))
 
 
 # =========================================================
@@ -80,7 +27,7 @@ def generate_temperature(occupancy, hour):
     base_temperature = 23.0
 
     # Occupants generate heat
-    occupancy_effect = occupancy * 0.035
+    occupancy_effect = occupancy * 0.018
 
     # Daytime heat gain
     if 10 <= hour <= 17:
@@ -146,7 +93,7 @@ def generate_humidity(hour):
 # CO2
 # =========================================================
 
-def generate_co2(occupancy):
+def generate_co2(occupancy, area_m2=200):
 
     # Outdoor / background CO2
     base_co2 = 420
@@ -161,7 +108,7 @@ def generate_co2(occupancy):
 
     co2 = (
         base_co2
-        + occupancy * co2_per_person
+        + occupancy * co2_per_person * 200 / max(area_m2, 1) * 0.35
         + variation
     )
 
@@ -262,14 +209,14 @@ def generate_hvac_power(
 # EQUIPMENT POWER
 # =========================================================
 
-def generate_equipment_power(room):
+def generate_equipment_power(room, occupancy=None):
 
     room_type = room["room_type"]
 
 
     if room_type == "lab":
 
-        base_power = 1.5
+        base_power = 2.5
 
     elif room_type == "office":
 
@@ -279,6 +226,11 @@ def generate_equipment_power(room):
 
         base_power = 0.6
 
+
+    if room_type in ("classroom", "conference", "library"):
+        base_power = {"classroom": 0.8, "conference": 1.2, "library": 2.0}[room_type]
+    if occupancy == 0:
+        base_power *= 0.2
 
     variation = random.uniform(
         -0.15,
@@ -363,7 +315,7 @@ def generate_sensor_reading(
     # -----------------------------------------------------
 
     co2 = generate_co2(
-        occupancy
+        occupancy, room.get("area_m2", 200)
     )
 
 
@@ -392,7 +344,7 @@ def generate_sensor_reading(
     # -----------------------------------------------------
 
     equipment_power = generate_equipment_power(
-        room
+        room, occupancy
     )
 
 
@@ -412,6 +364,8 @@ def generate_sensor_reading(
     # -----------------------------------------------------
 
     return {
+        "area_m2": room.get("area_m2", 200),
+        "max_occupancy": room.get("max_occupancy", 18),
 
         "room_id":
             room["room_id"],

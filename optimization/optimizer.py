@@ -1,4 +1,8 @@
 import pandas as pd
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from model.live_optimizer import LiveOptimizer
 
 
 INPUT_FILE = "data/virtual_building_data.csv"
@@ -22,107 +26,9 @@ MAX_CO2 = 1000
 
 def optimize_room(row, high_demand):
 
-    occupancy = row["occupancy"]
-    temperature = row["temperature_c"]
-    co2 = row["co2_ppm"]
-
-    current_hvac = row["hvac_kw"]
-    current_lighting = row["lighting_kw"]
-
-    optimized_hvac = current_hvac
-    optimized_lighting = current_lighting
-
-    action = "No change"
-
-    reason = "Normal operation"
-
-
-    # ======================================================
-    # RULE 1 — HIGH CO2
-    # ======================================================
-
-    if co2 > MAX_CO2:
-
-        optimized_hvac = current_hvac
-
-        action = "Maintain HVAC"
-
-        reason = "CO2 is above IAQ limit"
-
-
-    # ======================================================
-    # RULE 2 — TEMPERATURE TOO HIGH
-    # ======================================================
-
-    elif temperature > MAX_COMFORT_TEMP:
-
-        optimized_hvac = current_hvac * 1.10
-
-        action = "Increase HVAC"
-
-        reason = "Temperature above comfort range"
-
-
-    # ======================================================
-    # RULE 3 — TEMPERATURE TOO LOW
-    # ======================================================
-
-    elif temperature < MIN_COMFORT_TEMP:
-
-        optimized_hvac = current_hvac * 0.90
-
-        action = "Reduce HVAC"
-
-        reason = "Temperature below comfort range"
-
-
-    # ======================================================
-    # RULE 4 — ROOM EMPTY
-    # ======================================================
-
-    elif occupancy == 0:
-
-        optimized_hvac = current_hvac * 0.40
-
-        optimized_lighting = current_lighting * 0.10
-
-        action = "Reduce HVAC + Lighting"
-
-        reason = "Room is unoccupied"
-
-
-    # ======================================================
-    # RULE 5 — HIGH BUILDING DEMAND
-    # ======================================================
-
-    elif high_demand:
-
-        optimized_hvac = current_hvac * 0.90
-
-        optimized_lighting = current_lighting * 0.80
-
-        action = "Reduce flexible loads"
-
-        reason = "Predicted building demand is high"
-
-
-    # ======================================================
-    # RULE 6 — NORMAL OPERATION
-    # ======================================================
-
-    else:
-
-        action = "No change"
-
-        reason = "Comfort and IAQ within limits"
-
-
-    return (
-        optimized_hvac,
-        optimized_lighting,
-        action,
-        reason
-    )
+    result = LiveOptimizer().optimize_room(dict(row))
+    return (result["optimized_hvac_kw"], result["optimized_lighting_kw"],
+            result["control_mode"], "; ".join(result["actions"]))
 
 
 # ==========================================================
@@ -277,18 +183,18 @@ def main():
     print("--------------------")
 
     print(
-        f"Original power total: "
-        f"{original_power:.2f} kW"
+        f"Baseline energy: "
+        f"{original_power * .25:.2f} kWh"
     )
 
     print(
-        f"Optimized power total: "
-        f"{optimized_power:.2f} kW"
+        f"Estimated optimized energy: "
+        f"{optimized_power * .25:.2f} kWh"
     )
 
     print(
-        f"Power reduction: "
-        f"{savings:.2f} kW"
+        f"Estimated energy reduction: "
+        f"{savings * .25:.2f} kWh"
     )
 
     print(

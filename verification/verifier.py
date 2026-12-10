@@ -137,19 +137,14 @@ overall_compliance = (
 # 7. VERIFICATION STATUS
 # ==========================================================
 
-if overall_compliance >= 95:
-
-    verification_status = "PASS"
-
-else:
-
-    verification_status = "REVIEW REQUIRED"
-
+verification_status = "POST-CONTROL NOT VERIFIED"
 
 # ==========================================================
 # 8. SAVE RESULTS
 # ==========================================================
 
+df["post_control_verified"] = False
+df["compliance_basis"] = "Baseline sensor readings"
 df.to_csv(
     OUTPUT_FILE,
     index=False
@@ -170,18 +165,18 @@ print("\nENERGY")
 print("------")
 
 print(
-    f"Baseline power total: "
-    f"{baseline_power:.2f} kW"
+    f"Baseline energy: "
+    f"{baseline_power * .25:.2f} kWh"
 )
 
 print(
-    f"Optimized power total: "
-    f"{optimized_power:.2f} kW"
+    f"Estimated optimized energy: "
+    f"{optimized_power * .25:.2f} kWh"
 )
 
 print(
-    f"Power saved: "
-    f"{power_saved:.2f} kW"
+    f"Estimated net energy saved: "
+    f"{power_saved * .25:.2f} kWh"
 )
 
 print(
@@ -194,7 +189,7 @@ print("\nCOMFORT")
 print("-------")
 
 print(
-    f"Temperature compliance: "
+    f"Baseline temperature compliance: "
     f"{comfort_compliance:.2f}%"
 )
 
@@ -208,7 +203,7 @@ print("\nIAQ")
 print("---")
 
 print(
-    f"CO2 compliance: "
+    f"Baseline CO2 compliance: "
     f"{co2_compliance:.2f}%"
 )
 

@@ -1,4 +1,5 @@
 import pandas as pd
+from pathlib import Path
 from datetime import datetime, timedelta
 
 from building import create_rooms
@@ -63,6 +64,8 @@ def main():
     output_file = (
         "data/virtual_building_data.csv"
     )
+
+    Path(output_file).parent.mkdir(parents=True, exist_ok=True)
 
     df.to_csv(
         output_file,

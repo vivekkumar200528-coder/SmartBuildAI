@@ -16,9 +16,9 @@ class LivePerformanceMetrics:
     def calculate(self, rooms, optimization, anomalies, control, verification):
         self.cycles += 1
 
-        current_power = float(optimization.get("current_power_kw", 0))
-        optimized_power = float(optimization.get("optimized_power_kw", 0))
-        power_saved = max(current_power - optimized_power, 0)
+        current_power = float(verification.get("current_power_kw", 0))
+        optimized_power = float(verification.get("optimized_power_kw", 0))
+        power_saved = current_power - optimized_power
 
         # Each live cycle represents 15 minutes.
         self.energy_saved_kwh += power_saved * 0.25
@@ -89,6 +89,9 @@ class LivePerformanceMetrics:
 
         return {
             "cycles_completed": self.cycles,
+            "post_control_verified": False,
+            "compliance_basis": "Baseline sensor readings",
+            "peak_window_cycles": len(self.current_power_history),
             "current_power_kw": round(current_power, 2),
             "optimized_power_kw": round(optimized_power, 2),
             "power_saved_kw": round(power_saved, 2),
@@ -100,7 +103,7 @@ class LivePerformanceMetrics:
             "peak_current_power_kw": round(peak_current, 2),
             "peak_optimized_power_kw": round(peak_optimized, 2),
             "peak_demand_reduction_kw": round(
-                max(peak_current - peak_optimized, 0),
+                peak_current - peak_optimized,
                 2
             ),
             "cumulative_energy_saved_kwh": round(

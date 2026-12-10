@@ -66,7 +66,13 @@ class LiveAnomalyDetector:
         # RULE 3 — HIGH POWER
         # =====================================================
 
-        if total_power > self.high_power_limit:
+        room_type = room.get("room_type", "office")
+        high_limit, empty_limit = {
+            "classroom": (9.0, 1.2), "lab": (8.0, 1.8),
+            "library": (12.0, 1.5), "conference": (8.0, 1.2),
+            "office": (4.0, 1.0), "meeting": (4.0, 1.0),
+        }.get(room_type, (self.high_power_limit, self.empty_room_power_limit))
+        if total_power > high_limit:
 
             reasons.append(
                 "High energy consumption"
@@ -79,7 +85,7 @@ class LiveAnomalyDetector:
 
         if (
             occupancy == 0
-            and total_power > self.empty_room_power_limit
+            and total_power > empty_limit
         ):
 
             reasons.append(

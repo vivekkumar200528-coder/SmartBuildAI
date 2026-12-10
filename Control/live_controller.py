@@ -55,110 +55,19 @@ class LiveController:
             optimized_lighting = current_lighting
 
         commands = []
-
-        # -------------------------------------------------
-        # HVAC CONTROL
-        # -------------------------------------------------
-
-        if occupancy == 0:
-
-            commands.append(
-                "Set HVAC to standby"
-            )
-
-            hvac_command = "HVAC_STANDBY"
-
-        elif temperature > self.max_temperature:
-
-            commands.append(
-                "Increase HVAC cooling"
-            )
-
-            hvac_command = "HVAC_COOLING"
-
-        elif temperature < self.min_temperature:
-
-            commands.append(
-                "Reduce HVAC demand"
-            )
-
-            hvac_command = "HVAC_REDUCED"
-
-        else:
-
-            commands.append(
-                "Apply optimized HVAC setting"
-            )
-
-            hvac_command = "HVAC_OPTIMIZED"
-
-        # -------------------------------------------------
-        # LIGHTING CONTROL
-        # -------------------------------------------------
-
-        if occupancy == 0:
-
-            commands.append(
-                "Turn lighting to standby"
-            )
-
-            lighting_command = "LIGHTING_STANDBY"
-
-        elif optimized_lighting < current_lighting:
-
-            commands.append(
-                "Apply optimized lighting level"
-            )
-
-            lighting_command = "LIGHTING_OPTIMIZED"
-
-        else:
-
-            commands.append(
-                "Maintain lighting"
-            )
-
-            lighting_command = "LIGHTING_ON"
-
-        # -------------------------------------------------
-        # VENTILATION CONTROL
-        # -------------------------------------------------
-
-        if co2 > self.max_co2:
-
-            commands.append(
-                "Increase ventilation"
-            )
-
-            ventilation_command = "VENTILATION_HIGH"
-
-        else:
-
-            commands.append(
-                "Maintain ventilation"
-            )
-
-            ventilation_command = "VENTILATION_NORMAL"
-
-        # -------------------------------------------------
-        # CONTROL MODE
-        # -------------------------------------------------
-
-        if occupancy == 0:
-
+        if co2 > self.max_co2 or not self.min_temperature <= temperature <= self.max_temperature:
+            optimized_hvac, optimized_lighting = current_hvac, current_lighting
+            control_mode = "IAQ Protection" if co2 > self.max_co2 else "Comfort Protection"
+            hvac_command = "HVAC_COOLING" if temperature > self.max_temperature else "HVAC_OPTIMIZED"
+        elif occupancy == 0 and optimized_room:
             control_mode = "Energy Saving"
-
-        elif temperature > self.max_temperature:
-
-            control_mode = "Comfort Protection"
-
-        elif co2 > self.max_co2:
-
-            control_mode = "IAQ Protection"
-
+            hvac_command = "HVAC_STANDBY" if optimized_hvac < current_hvac else "HVAC_OPTIMIZED"
         else:
-
             control_mode = "Optimized"
+            hvac_command = "HVAC_OPTIMIZED"
+        lighting_command = ("LIGHTING_STANDBY" if occupancy == 0 else "LIGHTING_OPTIMIZED") if optimized_lighting < current_lighting else "LIGHTING_ON"
+        ventilation_command = "VENTILATION_HIGH" if co2 > self.max_co2 else "VENTILATION_NORMAL"
+        commands = [hvac_command, lighting_command, ventilation_command]
 
         return {
 

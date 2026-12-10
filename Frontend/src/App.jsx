@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import axios from "axios";
+import DigitalTwin from "./digital-twin/DigitalTwin";
 
 import {
   LineChart,
@@ -26,7 +27,7 @@ import {
 } from "lucide-react";
 
 
-const API = "http://127.0.0.1:8000";
+const API = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
 
 const ENDPOINTS = {
@@ -179,7 +180,12 @@ export default function App() {
    * =========================================================
    */
 
+  const inFlight = useRef(false);
+  const [floorFilter, setFloorFilter] = useState("all");
   const load = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
 
     setLoading(true);
 
@@ -196,7 +202,7 @@ export default function App() {
     const results = await Promise.allSettled(
       keys.map((k) =>
         axios.get(
-          API + ENDPOINTS[k]
+          API + ENDPOINTS[k], { timeout: 15000 }
         )
       )
     );
@@ -243,11 +249,14 @@ export default function App() {
 
       const loopResponse =
         await axios.get(
-          API + "/ml/live-loop"
+          API + "/ml/live-loop", { timeout: 15000 }
         );
 
-      const loopData =
-        loopResponse.data;
+      const loopData = loopResponse.data;
+      if (loopData.status !== "success" || !Array.isArray(loopData.rooms)) {
+        throw new Error("Invalid live snapshot");
+      }
+      next.liveTimestamp = loopData.timestamp;
 
       /*
        * -----------------------------------------------------
@@ -283,7 +292,7 @@ export default function App() {
             };
 
             return [
-              ...previous,
+              ...previous.filter(p => p.timestamp !== newPoint.timestamp),
               newPoint,
             ].slice(-30);
 
@@ -330,7 +339,7 @@ export default function App() {
               };
 
               return [
-                ...previous,
+                ...previous.filter(p => p.timestamp !== newPoint.timestamp),
                 newPoint,
               ].slice(-30);
 
@@ -415,6 +424,13 @@ export default function App() {
 
     } catch (loopError) {
 
+      bad.push("live simulation");
+      if (!loopError.response) networkDown += 1;
+      setLivePrediction(null);
+      setLiveOptimization(null);
+      setLiveControl(null);
+      setLiveVerification(null);
+      setLiveMetrics(null);
       console.error(
         "Live closed-loop request failed:",
         loopError
@@ -428,12 +444,14 @@ export default function App() {
 
 
     setConnectionError(
-      networkDown === keys.length
+      networkDown === keys.length + 1
     );
 
 
-    setLoading(false);
-
+    } finally {
+      inFlight.current = false;
+      setLoading(false);
+    }
   }, []);
 
 
@@ -621,10 +639,10 @@ export default function App() {
    * fall back to /rooms.
    */
 
-  const roomList =
-    live?.rooms ??
-    rooms?.rooms ??
-    [];
+  const roomList = live?.rooms ?? [];
+  const floorOf = room => String(room.floor ?? /^F(\d+)-/.exec(room.room_id ?? "")?.[1] ?? "");
+  const floors = [...new Set(roomList.map(floorOf).filter(Boolean))].sort((a,b) => Number(a)-Number(b));
+  const filtered = list => (list ?? []).filter(room => floorFilter === "all" || floorOf(room) === floorFilter);
 
 
   /*
@@ -676,7 +694,7 @@ export default function App() {
 
             {connectionError
               ? "System Offline"
-              : "System Online"}
+              : failed.includes("live simulation") ? "Live data unavailable" : loading && !live ? "Connecting…" : "System Online"}
 
           </span>
 
@@ -846,8 +864,14 @@ export default function App() {
               }
             />
 
-          </section>
+                    </section>
 
+          {/* =================================================
+              ARCHITECTURAL DIGITAL TWIN
+              ================================================= */}
+
+          <div className="simulation-note">Simulation only · {fmt(liveSummary?.number_of_floors ?? (floors.length || null), 0)} floors · {fmt(liveSummary?.number_of_rooms ?? (roomList.length || null), 0)} monitored rooms · {data.liveTimestamp ?? "Awaiting live snapshot"}. Each cycle represents 15 simulated minutes. Energy savings are estimates; comfort readings are pre-control.</div>
+          <DigitalTwin rooms={roomList} timestamp={liveSummary?.timestamp} optimizationRooms={liveVerification?.rooms ?? []} />
 
           {/* =================================================
               LIVE ENERGY PREDICTION
@@ -946,7 +970,7 @@ export default function App() {
 
             <Kpi
               icon={ShieldCheck}
-              label="Comfort / IAQ Compliance"
+              label="Baseline Comfort / IAQ Compliance"
               value={fmt(
                 verification?.overall_compliance,
                 2,
@@ -1237,7 +1261,7 @@ export default function App() {
                 2,
                 " kW"
               )}
-              sub="after control optimization"
+              sub="proposed optimized demand"
             />
 
 
@@ -1296,7 +1320,7 @@ export default function App() {
             <Stat
               label="Total Rooms"
               value={fmt(
-                summary?.number_of_rooms,
+                liveSummary?.number_of_rooms ?? (roomList.length || summary?.number_of_rooms),
                 0
               )}
             />
@@ -1333,176 +1357,7 @@ export default function App() {
 
           </section>
 
-
-          {/* =================================================
-              LIVE ROOM MONITORING
-              ================================================= */}
-
-          <h2>
-            Room Monitoring
-          </h2>
-
-
-          {roomList.length === 0 ? (
-
-            <div className="card empty">
-              Data unavailable
-            </div>
-
-          ) : (
-
-            <section className="grid rooms">
-
-
-              {roomList.map((room) => (
-
-                <div
-                  className="card room"
-                  key={room.room_id}
-                >
-
-
-                  {/* Room Header */}
-
-                  <div className="room-head">
-
-                    <strong>
-                      {room.room_id}
-                    </strong>
-
-
-                    <span
-                      className={`badge ${modeClass(
-                        room.control_mode ??
-                        "Live"
-                      )}`}
-                    >
-
-                      {room.control_mode ??
-                        "Live"}
-
-                    </span>
-
-                  </div>
-
-
-                  {/* Room Type */}
-
-                  <div className="room-type">
-
-                    Floor{" "}
-                    {room.floor ?? "—"}
-
-                    {" · "}
-
-                    {room.room_type ?? "—"}
-
-                  </div>
-
-
-                  {/* LIVE ROOM SENSOR DATA */}
-
-                  <div className="room-grid">
-
-
-                    <span>
-                      Occupancy
-                    </span>
-
-                    <b>
-                      {fmt(
-                        room.occupancy,
-                        0
-                      )}
-                    </b>
-
-
-                    <span>
-                      Temperature
-                    </span>
-
-                    <b>
-                      {fmt(
-                        room.temperature_c,
-                        1,
-                        " °C"
-                      )}
-                    </b>
-
-
-                    <span>
-                      CO₂
-                    </span>
-
-                    <b>
-                      {fmt(
-                        room.co2_ppm,
-                        0,
-                        " ppm"
-                      )}
-                    </b>
-
-
-                    <span>
-                      Humidity
-                    </span>
-
-                    <b>
-                      {fmt(
-                        room.humidity_percent,
-                        1,
-                        " %"
-                      )}
-                    </b>
-
-
-                    <span>
-                      Current Power
-                    </span>
-
-                    <b>
-                      {fmt(
-                        room.total_power_kw ??
-                          room.power_kw,
-                        2,
-                        " kW"
-                      )}
-                    </b>
-
-
-                    <span>
-                      HVAC
-                    </span>
-
-                    <b>
-                      {fmt(
-                        room.hvac_kw,
-                        2,
-                        " kW"
-                      )}
-                    </b>
-
-                  </div>
-
-
-                  {/* LIVE SENSOR MESSAGE */}
-
-                  <div className="room-msg">
-
-                    {room.control_message ??
-                      "Live virtual sensor data"}
-
-                  </div>
-
-
-                </div>
-
-              ))}
-
-            </section>
-
-          )}
-
+    
 
           {/* =================================================
               OPTIMIZATION RESULTS
@@ -1517,31 +1372,31 @@ export default function App() {
 
 
             <Stat
-              label="Baseline Power"
+              label="Baseline Energy"
               value={fmt(
-                optimization?.baseline_power_kw,
+                optimization?.baseline_energy_kwh,
                 1,
-                " kW"
+                " kWh"
               )}
             />
 
 
             <Stat
-              label="Optimized Power"
+              label="Estimated Optimized Energy"
               value={fmt(
-                optimization?.optimized_power_kw,
+                optimization?.optimized_energy_kwh,
                 1,
-                " kW"
+                " kWh"
               )}
             />
 
 
             <Stat
-              label="Power Saved"
+              label="Estimated Energy Saved"
               value={fmt(
-                optimization?.power_saved_kw,
+                optimization?.energy_saved_kwh,
                 1,
-                " kW"
+                " kWh"
               )}
             />
 
@@ -1565,6 +1420,7 @@ export default function App() {
           <h2>
             Live Optimization Actions
           </h2>
+          <div className="floor-filter"><label htmlFor="floor-filter">Filter optimization, control and verification tables by floor</label><select id="floor-filter" value={floorFilter} onChange={e => setFloorFilter(e.target.value)}><option value="all">All floors</option>{floors.map(f => <option key={f} value={f}>Floor {f}</option>)}</select></div>
 
 
           <section className="card">
@@ -1577,7 +1433,7 @@ export default function App() {
 
             ) : (
 
-              <div style={{ overflowX: "auto" }}>
+              <div className="table-scroll">
 
                 <table style={{
                   width: "100%",
@@ -1609,7 +1465,7 @@ export default function App() {
 
                   <tbody>
 
-                    {liveOptimization.rooms.map((room) => (
+                    {filtered(liveOptimization.rooms).map((room) => (
 
                       <tr key={room.room_id}>
 
@@ -1684,7 +1540,7 @@ export default function App() {
 
             ) : (
 
-              <div style={{ overflowX: "auto" }}>
+              <div className="table-scroll">
 
                 <table
                   style={{
@@ -1749,7 +1605,7 @@ export default function App() {
 
                   <tbody>
 
-                    {liveControl.rooms.map((room) => (
+                    {filtered(liveControl.rooms).map((room) => (
 
                       <tr
                         key={room.room_id}
@@ -1865,7 +1721,7 @@ export default function App() {
                       2,
                       " kW"
                     )}
-                    sub="after live control"
+                    sub="estimated control demand"
                   />
 
                   <Kpi
@@ -1876,7 +1732,7 @@ export default function App() {
                       2,
                       " kW"
                     )}
-                    sub="verified simulated saving"
+                    sub="estimated from control targets"
                   />
 
                   <Kpi
@@ -1895,7 +1751,7 @@ export default function App() {
 
                 <div
                   style={{
-                    overflowX: "auto",
+                    overflow: "auto", maxHeight: "420px",
                     marginTop: "24px"
                   }}
                 >
@@ -1971,7 +1827,7 @@ export default function App() {
 
                     <tbody>
 
-                      {liveVerification.rooms?.map((room) => (
+                      {filtered(liveVerification.rooms).map((room) => (
 
                         <tr key={room.room_id}>
 
@@ -2122,7 +1978,7 @@ export default function App() {
               icon={TrendingDown}
               label="Power Saved"
               value={fmt(liveMetrics?.power_saved_kw, 2, " kW")}
-              sub="verified live saving"
+              sub="estimated net saving"
             />
 
             <Kpi
@@ -2145,7 +2001,7 @@ export default function App() {
             />
 
             <Stat
-              label="Cumulative Energy Saved"
+              label="Estimated Cumulative Energy Saved"
               value={fmt(liveMetrics?.cumulative_energy_saved_kwh, 3, " kWh")}
             />
 
@@ -2165,17 +2021,17 @@ export default function App() {
             />
 
             <Stat
-              label="Comfort Compliance"
+              label="Baseline Comfort Compliance"
               value={fmt(liveMetrics?.comfort_compliance_percentage, 2, " %")}
             />
 
             <Stat
-              label="CO₂ Compliance"
+              label="Baseline CO₂ Compliance"
               value={fmt(liveMetrics?.co2_compliance_percentage, 2, " %")}
             />
 
             <Stat
-              label="Overall Compliance"
+              label="Baseline Overall Compliance"
               value={fmt(liveMetrics?.overall_compliance_percentage, 2, " %")}
             />
 
@@ -2198,7 +2054,7 @@ export default function App() {
 
 
             <Stat
-              label="Temperature Compliance"
+              label="Baseline Temperature Compliance"
               value={fmt(
                 verification?.temperature_compliance,
                 2,
@@ -2208,7 +2064,7 @@ export default function App() {
 
 
             <Stat
-              label="CO₂ Compliance"
+              label="Baseline CO₂ Compliance"
               value={fmt(
                 verification?.co2_compliance,
                 2,
@@ -2218,7 +2074,7 @@ export default function App() {
 
 
             <Stat
-              label="Overall Compliance"
+              label="Baseline Overall Compliance"
               value={fmt(
                 verification?.overall_compliance,
                 2,

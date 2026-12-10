@@ -1,3 +1,6 @@
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / ("Data" if (ROOT / "Data").exists() else "data")
 import pandas as pd
 
 from sklearn.ensemble import RandomForestRegressor
@@ -8,7 +11,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 # 1. LOAD DATA
 # ==========================================================
 
-INPUT_FILE = "data/virtual_building_data.csv"
+INPUT_FILE = DATA / "virtual_building_data.csv"
 
 print("Loading building data...")
 
@@ -211,7 +214,7 @@ results["predicted_power_kw"] = predictions
 # ==========================================================
 
 OUTPUT_FILE = (
-    "data/energy_prediction_results.csv"
+    DATA / "energy_prediction_results.csv"
 )
 
 results.to_csv(

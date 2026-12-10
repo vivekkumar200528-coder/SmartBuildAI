@@ -1,3 +1,6 @@
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / ("Data" if (ROOT / "Data").exists() else "data")
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 
@@ -7,7 +10,7 @@ class EnergyPredictionModel:
     def __init__(self):
 
         # Load historical building data
-        self.input_file = "data/virtual_building_data.csv"
+        self.input_file = DATA / "virtual_building_data.csv"
 
         df = pd.read_csv(self.input_file)
 
@@ -84,6 +87,12 @@ class EnergyPredictionModel:
 
     def predict(self, live_features):
 
+        live_features = dict(live_features)
+        if "total_power_kw" not in live_features and "current_power_kw" in live_features:
+            live_features["total_power_kw"] = live_features["current_power_kw"]
+        missing = [key for key in self.features if key not in live_features]
+        if missing:
+            raise ValueError(f"Missing live prediction features: {missing}")
         input_data = pd.DataFrame(
             [live_features],
             columns=self.features

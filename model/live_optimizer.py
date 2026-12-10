@@ -41,102 +41,27 @@ class LiveOptimizer:
         )
 
 
-        # Start with current values
         optimized_hvac = hvac
         optimized_lighting = lighting
-
         actions = []
-
-
-        # =====================================================
-        # RULE 1 — EMPTY ROOM
-        # =====================================================
-
-        if occupancy == 0:
-
-            optimized_hvac = min(
-                hvac,
-                0.15
-            )
-
-            optimized_lighting = min(
-                lighting,
-                0.05
-            )
-
-            actions.append(
-                "Reduce HVAC and lighting for unoccupied room"
-            )
-
-
-        # =====================================================
-        # RULE 2 — HIGH TEMPERATURE
-        # =====================================================
-
-        elif temperature > self.max_temperature:
-
-            optimized_hvac = hvac
-
-            actions.append(
-                "Maintain/increase HVAC for temperature control"
-            )
-
-
-        # =====================================================
-        # RULE 3 — LOW TEMPERATURE
-        # =====================================================
-
-        elif temperature < self.min_temperature:
-
-            optimized_hvac = max(
-                hvac * 0.8,
-                0.15
-            )
-
-            actions.append(
-                "Reduce HVAC demand"
-            )
-
-
-        # =====================================================
-        # RULE 4 — NORMAL TEMPERATURE
-        # =====================================================
-
-        else:
-
-            optimized_hvac = max(
-                hvac * 0.85,
-                0.15
-            )
-
-            actions.append(
-                "Optimize HVAC within comfort range"
-            )
-
-
-        # =====================================================
-        # RULE 5 — HIGH CO2
-        # =====================================================
-
+        room_type = room.get("room_type", "office")
+        reduction = {"classroom": .10, "lab": .05, "library": .08,
+                     "conference": .12, "office": .15, "meeting": .12}.get(room_type, .05)
         if co2 > self.max_co2:
-
-            actions.append(
-                "Maintain ventilation due to high CO2"
-            )
-
-
-        # =====================================================
-        # LIGHTING OPTIMIZATION
-        # =====================================================
-
-        if occupancy == 0:
-
-            optimized_lighting = 0.05
-
+            control_mode = "IAQ Protection"
+            actions.append("Maintain ventilation due to high CO2")
+        elif temperature > self.max_temperature or temperature < self.min_temperature:
+            control_mode = "Comfort Protection"
+            actions.append("Maintain HVAC pending temperature correction")
+        elif occupancy == 0:
+            control_mode = "Energy Saving"
+            optimized_hvac = min(hvac, .15)
+            optimized_lighting = min(lighting, .05)
+            actions.append("Reduce HVAC and lighting for unoccupied room")
         else:
-
-            optimized_lighting = lighting
-
+            control_mode = "Optimized"
+            optimized_hvac = min(hvac, max(hvac * (1-reduction), .15))
+            actions.append("Optimize HVAC within comfort range")
 
         # =====================================================
         # CALCULATE OPTIMIZED POWER
@@ -163,27 +88,6 @@ class LiveOptimizer:
             max(power_saved, 0),
             2
         )
-
-
-        # =====================================================
-        # CONTROL MODE
-        # =====================================================
-
-        if occupancy == 0:
-
-            control_mode = "Energy Saving"
-
-        elif temperature > self.max_temperature:
-
-            control_mode = "Comfort Protection"
-
-        elif co2 > self.max_co2:
-
-            control_mode = "IAQ Protection"
-
-        else:
-
-            control_mode = "Optimized"
 
 
         return {

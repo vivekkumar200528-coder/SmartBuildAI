@@ -1,3 +1,6 @@
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / ("Data" if (ROOT / "Data").exists() else "data")
 import pandas as pd
 
 from sklearn.ensemble import IsolationForest
@@ -8,9 +11,9 @@ from sklearn.preprocessing import StandardScaler
 # 1. LOAD DATA
 # ==========================================================
 
-INPUT_FILE = "data/virtual_building_data_with_anomalies.csv"
+INPUT_FILE = DATA / "virtual_building_data.csv"
 
-OUTPUT_FILE = "data/anomaly_detection_results.csv"
+OUTPUT_FILE = DATA / "anomaly_detection_results.csv"
 
 
 print("Loading building data...")
@@ -34,55 +37,17 @@ features = [
 ]
 
 
-X = df[features]
-
-
-# ==========================================================
-# 3. SCALE DATA
-# ==========================================================
-
-scaler = StandardScaler()
-
-X_scaled = scaler.fit_transform(X)
-
-
-# ==========================================================
-# 4. CREATE ANOMALY DETECTOR
-# ==========================================================
-
-model = IsolationForest(
-    n_estimators=200,
-    contamination=0.02,
-    random_state=42
-)
-
-
-# ==========================================================
-# 5. TRAIN MODEL
-# ==========================================================
-
-print("Training anomaly detection model...")
-
-model.fit(X_scaled)
-
-
-# ==========================================================
-# 6. PREDICT ANOMALIES
-# ==========================================================
-
-predictions = model.predict(X_scaled)
-
-scores = model.decision_function(X_scaled)
-
-
-# ==========================================================
-# 7. ADD RESULTS TO DATAFRAME
-# ==========================================================
-
-df["anomaly_prediction"] = predictions
-
-df["anomaly_score"] = scores
-
+# Fit separate models to each room type to avoid comparing unlike spaces.
+df["anomaly_prediction"] = 1
+df["anomaly_score"] = 0.0
+for room_type, group in df.groupby("room_type"):
+    X = group[features]
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(X)
+    model = IsolationForest(n_estimators=200, contamination=0.02, random_state=42, n_jobs=-1)
+    model.fit(X_scaled)
+    df.loc[group.index, "anomaly_prediction"] = model.predict(X_scaled)
+    df.loc[group.index, "anomaly_score"] = model.decision_function(X_scaled)
 
 # ==========================================================
 # 8. CREATE READABLE LABEL

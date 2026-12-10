@@ -1,4 +1,5 @@
 import pandas as pd
+from live_controller import LiveController
 
 
 INPUT_FILE = "data/optimization_results.csv"
@@ -12,75 +13,12 @@ OUTPUT_FILE = "data/control_results.csv"
 
 def determine_control(row):
 
-    occupancy = row["occupancy"]
-    temperature = row["temperature_c"]
-    co2 = row["co2_ppm"]
-
-    optimized_hvac = row["optimized_hvac_kw"]
-    optimized_lighting = row["optimized_lighting_kw"]
-
-    # ------------------------------------------------------
-    # PRIORITY 1: IAQ PROTECTION
-    # ------------------------------------------------------
-
-    if co2 > 1000:
-
-        hvac_command = 100
-        lighting_command = 100
-
-        system_mode = "IAQ Protection"
-
-        message = "Increase ventilation because CO2 is high"
-
-
-    # ------------------------------------------------------
-    # PRIORITY 2: HIGH TEMPERATURE
-    # ------------------------------------------------------
-
-    elif temperature > 26:
-
-        hvac_command = 100
-        lighting_command = 100
-
-        system_mode = "Cooling"
-
-        message = "Increase HVAC because temperature is high"
-
-
-    # ------------------------------------------------------
-    # PRIORITY 3: EMPTY ROOM
-    # ------------------------------------------------------
-
-    elif occupancy == 0:
-
-        hvac_command = 40
-        lighting_command = 10
-
-        system_mode = "Energy Saving"
-
-        message = "Room unoccupied"
-
-
-    # ------------------------------------------------------
-    # PRIORITY 4: NORMAL OCCUPIED ROOM
-    # ------------------------------------------------------
-
-    else:
-
-        hvac_command = 80
-        lighting_command = 100
-
-        system_mode = "Normal"
-
-        message = "Room operating normally"
-
-
-    return (
-        hvac_command,
-        lighting_command,
-        system_mode,
-        message
-    )
+    result = LiveController().control_room(dict(row), dict(row))
+    def percent(target, baseline):
+        return round(100 * target / baseline, 2) if baseline > 0 else 0
+    return (percent(result["optimized_hvac_kw"], row["hvac_kw"]),
+            percent(result["optimized_lighting_kw"], row["lighting_kw"]),
+            result["control_mode"], "; ".join(result["commands"]))
 
 
 # ==========================================================
@@ -147,6 +85,10 @@ def main():
     # SAVE RESULTS
     # ======================================================
 
+    df["optimized_hvac_kw"] = (df["hvac_kw"] * df["hvac_command_percent"] / 100).round(2)
+    df["optimized_lighting_kw"] = (df["lighting_kw"] * df["lighting_command_percent"] / 100).round(2)
+    df["optimized_total_power_kw"] = df["optimized_hvac_kw"] + df["optimized_lighting_kw"] + df["equipment_kw"]
+    df["power_saving_kw"] = df["total_power_kw"] - df["optimized_total_power_kw"]
     df.to_csv(
         OUTPUT_FILE,
         index=False
